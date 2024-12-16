@@ -1,6 +1,2 @@
-PKGDIR	= .
-L4DIR	?= $(PKGDIR)/../..
-
-TARGET = server configs tools
-
-include $(L4DIR)/mk/subdir.mk
+L4DIR ?= ../..
+include $(L4DIR)/mk/project.mk

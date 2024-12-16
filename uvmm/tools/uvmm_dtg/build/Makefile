@@ -1,5 +1,5 @@
 PKGDIR ?= ../../..
-L4DIR  ?= $(PKGDIR)/../..
+L4DIR  ?= $(PKGDIR)/../../..
 
 SYSTEMS = arm-l4f mips-l4f arm64-l4f amd64-l4f
 TARGET = uvmm_dtg
