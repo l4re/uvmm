@@ -27,6 +27,8 @@
 #include "mmio_device.h"
 #include "virtio_device_mem_pool.h"
 
+#include <l4/uvmm/virtio_proxy_control.h>
+
 namespace Vdev {
 
 /**
@@ -241,6 +243,9 @@ public:
           _mempool->drop_region(cpu_phys, dma_phys, size);
       }
   }
+
+  L4::Cap<L4::Rcv_endpoint> cap() const
+  { return _cap.get(); }
 
   void map_eager(L4::Cap<L4::Vm>, Vmm::Guest_addr, Vmm::Guest_addr) override
   {} // nothing to map
@@ -539,7 +544,8 @@ protected:
  * instances itself.
  */
 class Virtio_device_proxy_control_base
-: public Vmm::Mmio_device_t<Virtio_device_proxy_control_base>,
+: public L4::Epiface_t<Virtio_device_proxy_control_base, Vmm::Virtio_proxy_control>,
+  public Vmm::Mmio_device_t<Virtio_device_proxy_control_base>,
   public Virtio_device_proxy_irq_sender,
   public Vdev::Device
 {
@@ -719,7 +725,8 @@ private:
   Virtio_device_proxy_control_base(l4_uint32_t max_devs,
                                    Vmm::Guest *vmm,
                                    cxx::Ref_ptr<Virtio_device_mem_pool> mempool,
-                                   viocaps_vector const &viocaps)
+                                   viocaps_vector const &viocaps,
+                                   L4::Cap<L4::Rcv_endpoint> ctl_cap)
   : _vmm(vmm),
     _mempool(mempool),
     _prm(cxx::make_ref_obj<Proxy_region_mapper>(max_devs))
@@ -729,6 +736,18 @@ private:
       if (_prm->add(this, c.first, c.second, vmm, _mempool) == Invalid_id)
         warn().printf("Adding the static device '%s' failed. The controller "
                       "supports %u devices.\n", c.first, max_devs);
+
+    if (ctl_cap.is_valid())
+      {
+        l4_debugger_set_object_name(ctl_cap.cap(), "l4proxy-ctl");
+
+        auto res = vmm->registry()->register_obj(this, ctl_cap);
+        if (!res)
+          {
+            warn().printf("Could not register control interface.\n");
+            return;
+          }
+      }
   }
 
   /**
@@ -788,6 +807,19 @@ private:
         default:
           warn().printf("Write to unsupported register %x.\n", reg);
       }
+  }
+
+  long op_get_cap(Vmm::Virtio_proxy_control::Rights,
+                  l4_uint32_t dev_id,
+                  L4::Ipc::Cap<void> &res)
+  {
+    auto p = _prm->get_proxy(dev_id);
+    if (!p)
+      return -L4_ENODEV;
+
+    res = L4::Ipc::make_cap(p->cap(), L4_CAP_FPAGE_RW);
+
+    return L4_EOK;
   }
 
   char const *dev_name() const override { return "Proxy_control"; }

@@ -37,6 +37,7 @@ namespace Vdev {
  *                    <0 146 4>;
  *       l4vmm,mempool = <&viodev_mp>;
  *       l4vmm,viocaps = "test", "test1";
+ *       l4vmm,proxyctlcap = "vm_proxy_ctl";
  *   };
  * \endcode
  *
@@ -44,6 +45,8 @@ namespace Vdev {
  * guest memory. See the virtio mem pool documentation for details.
  * l4vmm,viocaps points to a list of valid cap names for which l4proxy devices
  * should be created.
+ * l4vmm,proxyctlcap points to a gate cap used to retrieve newly generated
+ * caps.
  */
 
 class Virtio_device_proxy_control
@@ -54,9 +57,10 @@ public:
                               Vmm::Guest *vmm,
                               cxx::Ref_ptr<Virtio_device_mem_pool> mempool,
                               viocaps_vector const &viocaps,
+                              L4::Cap<L4::Rcv_endpoint> ctl_cap,
                               l4_uint64_t l4cfg_addr, l4_uint64_t l4cfg_size,
                               std::vector<std::unique_ptr<Vmm::Irq_sink>> &&irq_sinks)
-  : Virtio_device_proxy_control_base(max_devs, vmm, mempool, viocaps),
+  : Virtio_device_proxy_control_base(max_devs, vmm, mempool, viocaps, ctl_cap),
     _irq_sinks(std::move(irq_sinks))
   {
     // Add devices l4/virtio config page region to vmm map
@@ -187,10 +191,14 @@ struct F : Factory
         viocaps.emplace_back(std::make_pair(cap_name, scap));
       }
 
+    // control cap is optional
+    auto ctl_cap = Vdev::get_cap<L4::Rcv_endpoint>(node, "l4vmm,proxyctlcap");
+
     auto c = make_device<Virtio_device_proxy_control>(max_devs,
                                                       devs->vmm(),
                                                       mempool,
                                                       viocaps,
+                                                      ctl_cap,
                                                       l4cfg_addr, l4cfg_size,
                                                       std::move(irq_sinks));
 
@@ -203,6 +211,8 @@ struct F : Factory
                 node.get_name(), max_devs);
     info.printf("%s:  static devs: %zu\n",
                 node.get_name(), viocaps.size());
+    info.printf("%s:  control: %s\n",
+                node.get_name(), ctl_cap.is_valid() ? "enabled" : "disabled");
 
     return c;
   }

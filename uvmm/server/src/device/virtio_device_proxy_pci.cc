@@ -40,6 +40,7 @@ using namespace Pci;
  *           l4vmm,vdev = "device-proxy-controller";
  *           l4vmm,mempool = <&viodev_mp>;
  *           l4vmm,viocaps = "test", "test1";
+ *           l4vmm,proxyctlcap = "vm_proxy_ctl";
  *       };
  *       ...
  *   };
@@ -49,6 +50,8 @@ using namespace Pci;
  * guest memory. See the virtio mem pool documentation for details.
  * l4vmm,viocaps points to a list of valid cap names for which l4proxy devices
  * should be created.
+ * l4vmm,proxyctlcap points to a gate cap used to retrieve newly generated
+ * caps.
  */
 class Virtio_device_proxy_control_pci
 : public Virtio_device_proxy_control_base,
@@ -62,9 +65,10 @@ public:
                                   Vmm::Guest *vmm,
                                   cxx::Ref_ptr<Virtio_device_mem_pool> mempool,
                                   viocaps_vector const &viocaps,
+                                  L4::Cap<L4::Rcv_endpoint> ctl_cap,
                                   Gic::Msix_dest const &msix_dest,
                                   Pci_host_bridge *pci)
-  : Virtio_device_proxy_control_base(max_devs, vmm, mempool, viocaps),
+  : Virtio_device_proxy_control_base(max_devs, vmm, mempool, viocaps, ctl_cap),
     _msix_bar_pba_offset(Vdev::Msix::msix_table_mem_size(max_devs)),
     _evcon(max_devs, _msix_bar_msix_table_offset, _msix_bar_pba_offset,
            msix_dest)
@@ -194,6 +198,9 @@ struct Pci_controller_factory : Factory
         viocaps.emplace_back(std::make_pair(s, scap));
       }
 
+    // control cap is optional
+    auto ctl_cap = Vdev::get_cap<L4::Rcv_endpoint>(node, "l4vmm,proxyctlcap");
+
     l4_size_t const max_devs = 2048;
     uint32_t dev_id = pci->bus()->alloc_dev_id();
     auto c =
@@ -201,6 +208,7 @@ struct Pci_controller_factory : Factory
                                                    devs->vmm(),
                                                    mempool,
                                                    viocaps,
+                                                   ctl_cap,
                                                    pci->msix_dest(dev_id),
                                                    pci);
 
@@ -212,6 +220,8 @@ struct Pci_controller_factory : Factory
                 node.get_name(), max_devs);
     info.printf("%s:  static devs: %zu\n",
                 node.get_name(), viocaps.size());
+    info.printf("%s:  control: %s\n",
+                node.get_name(), ctl_cap.is_valid() ? "enabled" : "disabled");
 
     return c;
   }
