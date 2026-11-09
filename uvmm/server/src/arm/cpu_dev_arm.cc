@@ -77,7 +77,7 @@ Cpu_dev::reset()
   // we set FB, and BSU to inner sharable to tolerate migrations
   l4_umword_t hcr = 0x30023f; // VM, PTW, AMO, IMO, FMO, FB, SWIO, TIDCP, TAC
   hcr |= 1UL << 10; // BUS = inner sharable
-  hcr |= 3UL << 13; // Trap WFI and WFE
+  hcr |= 1UL << 13; // Trap WFI, WFE runs natively
   l4_vcpu_e_write(*_vcpu, L4_VCPU_E_HCR, hcr);
 
   // enable data and instruction cache (set C, I)
