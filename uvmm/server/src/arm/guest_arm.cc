@@ -5,6 +5,7 @@
  *
  * License: see LICENSE.spdx (in this directory or the directories above)
  */
+#include <l4/cxx/minmax>
 #include <l4/cxx/unique_ptr>
 #include <l4/cxx/ref_ptr>
 #include <l4/re/error_helper>
@@ -498,24 +499,24 @@ Vmm::Guest::inject_abort(l4_addr_t addr, Vcpu_ptr vcpu)
 }
 
 void
-Vmm::Guest::wait_for_timer_or_irq(Vcpu_ptr vcpu)
+Vmm::Guest::wait_for_timer_or_irq(Vcpu_ptr vcpu, l4_uint64_t deadline)
 {
   if (_gic->schedule_irqs(vmm_current_cpu_id))
     return;
 
+  if ((l4_vcpu_e_read_32(*vcpu, L4_VCPU_E_CNTVCTL) & 3) == 1) // timer enabled and not masked
+    deadline = cxx::min(deadline, vcpu.cntv_cval());
+
   l4_timeout_t to = L4_IPC_NEVER;
 
   auto *utcb = l4_utcb();
-  if ((l4_vcpu_e_read_32(*vcpu, L4_VCPU_E_CNTVCTL) & 3) == 1) // timer enabled and not masked
+  if (deadline != No_deadline)
     {
-      // calculate the timeout based on the VTIMER values !
       auto cnt = vcpu.cntvct();
-      auto cmp = vcpu.cntv_cval();
-
-      if (cmp <= cnt)
+      if (deadline <= cnt)
         return;
 
-      l4_uint64_t diff = _timer->get_micro_seconds(cmp - cnt);
+      l4_uint64_t diff = _timer->get_micro_seconds(deadline - cnt);
       if (0)
         printf("diff=%lld\n", diff);
       l4_rcv_timeout(l4_timeout_abs_u(l4_kip_clock(l4re_kip()) + diff, 8, utcb), &to);
@@ -528,10 +529,20 @@ void
 Vmm::Guest::handle_wfx(Vcpu_ptr vcpu)
 {
   vcpu->r.ip += 2 << vcpu.hsr().il();
-  if (vcpu.hsr().wfe_trapped()) // WFE
-    return;
 
-  wait_for_timer_or_irq(vcpu);
+  switch (vcpu.hsr().wfx_ti())
+    {
+    case Hsr::Wfx_wfi:
+      wait_for_timer_or_irq(vcpu);
+      break;
+    case Hsr::Wfx_wfit:
+      // the timeout is an absolute value of the virtual counter
+      if (vcpu.hsr().wfx_rv())
+        wait_for_timer_or_irq(vcpu, vcpu.get_gpr(vcpu.hsr().wfx_rn()));
+      break;
+    default: // WFE and WFET are hints: the guest checks its condition again
+      break;
+    }
 }
 
 static void

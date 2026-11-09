@@ -87,7 +87,15 @@ public:
   void set_timer(cxx::Ref_ptr<Vdev::Core_timer> &timer)
   { _timer = timer; }
 
-  void wait_for_timer_or_irq(Vcpu_ptr vcpu);
+  /// Deadline of wait_for_timer_or_irq() that never expires.
+  static constexpr l4_uint64_t No_deadline = ~0ULL;
+
+  /**
+   * Wait until an interrupt is pending, the virtual timer of the vCPU fires
+   * or the virtual counter reaches `deadline`.
+   */
+  void wait_for_timer_or_irq(Vcpu_ptr vcpu,
+                             l4_uint64_t deadline = No_deadline);
 
   enum Smccc_method
   {

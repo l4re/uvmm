@@ -43,8 +43,20 @@ public:
   CXX_BITFIELD_MEMBER(24, 24, cv, _raw);
   CXX_BITFIELD_MEMBER(20, 23, cond, _raw);
 
+  enum Wfx_ti
+  {
+    Wfx_wfi  = 0,
+    Wfx_wfe  = 1,
+    Wfx_wfit = 2,
+    Wfx_wfet = 3,
+  };
+
   /** \pre ec == 0x01 */
-  CXX_BITFIELD_MEMBER( 0,  0, wfe_trapped, _raw);
+  CXX_BITFIELD_MEMBER( 5,  9, wfx_rn, _raw);
+  /** \pre ec == 0x01 */
+  CXX_BITFIELD_MEMBER( 2,  2, wfx_rv, _raw);
+  /** \pre ec == 0x01 */
+  CXX_BITFIELD_MEMBER( 0,  1, wfx_ti, _raw);
 
   CXX_BITFIELD_MEMBER(17, 19, mcr_opc2, _raw);
   CXX_BITFIELD_MEMBER(16, 19, mcrr_opc1, _raw);
