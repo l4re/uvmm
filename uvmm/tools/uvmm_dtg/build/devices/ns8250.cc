@@ -18,8 +18,11 @@ struct Ns8250: Device
 
   void add(Tree *dt) override
   {
-    auto t = _trg_arch.is(Arch::X86) ? dt->root() : dt->l4vmm();
-    auto a = t->add_section("ns8250");
+    // On x86 the UART is an ISA device with an ioport reg entry.
+    auto t = _trg_arch.is(Arch::X86) ? dt->section("/isa") : dt->l4vmm();
+    // One node per instance: add_section() returns an existing node of the
+    // same name, which would merge the properties of several UARTs.
+    auto a = t->add_section(name("ns8250"));
     a->add_compatible({"ns8250", "uart,8250" });
     if (!_trg_arch.is(Arch::X86))
       {
@@ -30,7 +33,11 @@ struct Ns8250: Device
         a->add_num_property("interrupts", Ic::default_ic(_trg_arch)->next_irq());
       }
     else
-      a->add_num_property("interrupts", _res.as<uint8_t>("irqnum"));
+      {
+        unsigned port = _res.has("ioport") ? _res.as<uint16_t>("ioport") : 0x3f8;
+        a->add_num_property("reg", {0x1, port, 0x8});
+        a->add_num_property("interrupts", _res.as<uint8_t>("irqnum"));
+      }
 
     if (_res.has("vcon_cap"))
       a->add_str_property("l4vmm,vcon_cap", _res.as<std::string>("vcon_cap"));
@@ -49,9 +56,13 @@ struct F: Device_factory<Ns8250>
                         make_parser<Addr_parser>(_trg_arch.is64bit),
                         make_auto<Addr_default>());
     else
-      opts.emplace_back("irqnum", "fixed irq number (on x86: com1 = 4, com2 = 3)",
-                       make_parser<UInt8_parser>(),
-                       Option::Required);
+      {
+        opts.emplace_back("irqnum", "fixed irq number (on x86: com1 = 4, com2 = 3)",
+                         make_parser<UInt8_parser>(),
+                         Option::Required);
+        opts.emplace_back("ioport", "base io port (on x86: com1 = 0x3f8 (default), com2 = 0x2f8)",
+                         make_parser<UInt16_parser>());
+      }
 
     opts.emplace_back("vcon_cap", "name of the vcon capability",
                       make_parser<String_parser>());
@@ -63,14 +74,14 @@ struct F: Device_factory<Ns8250>
   int flags() const override
   {
     if (_trg_arch.is(Arch::X86))
-      return Option::Default;
-    return Option::None;
+      return Option::Default | Option::Multiple;
+    return Option::Multiple;
   }
 
   std::vector<std::string> a_requires() const override
   {
     if (_trg_arch.is(Arch::X86))
-      return { _trg_arch.ic };
+      return { _trg_arch.ic, "isa" };
     return { _trg_arch.ic, "sysclock" };
   }
 };
