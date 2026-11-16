@@ -107,15 +107,6 @@
             reg = <0x0 0x0 0x0 0x0>;
         };
 
-        uart8250 {
-          compatible = "ns8250", "uart,8250";
-          reg = <0x0 0x0 0x0 0x0>;
-          interrupt-parent = <&IOAPIC>;
-          interrupts = <4>;
-          /* Redirecting to another vcon channel is possible: */
-          /* l4vmm,vcon_cap = "uart"; */
-        };
-
         l4rtc {
             compatible = "l4rtc";
             l4vmm,rtccap = "rtc";
@@ -154,6 +145,15 @@
                 compatible = "l4vmm,isa-debugport";
                 reg = <0x1 0x402 0x1>;
                 l4vmm,vcon_cap = "debug";
+            };
+
+            uart8250 {
+                compatible = "ns8250", "uart,8250";
+                reg = <0x1 0x3f8 0x8>;
+                interrupt-parent = <&IOAPIC>;
+                interrupts = <4>;
+                /* Redirecting to another vcon channel is possible: */
+                /* l4vmm,vcon_cap = "uart"; */
             };
 
             qemu_fw_if {

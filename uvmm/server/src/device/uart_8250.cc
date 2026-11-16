@@ -33,19 +33,32 @@ namespace {
  * Modem status and FIFO controls are ignored.
  *
  * On x86, to use this device e.g. under Linux add something like the
- * following to the device tree:
+ * following to the isa node of the device tree:
  *
  * \code{.dtb}
- *   uart8250 {
- *       compatible = "ns8250", "uart,8250";
- *       reg = <0x0 0x0 0x0 0x0>;
- *       interrupt-parent = <&PIC>;
- *       interrupts = <4>;
- *       l4vmm,vcon_cap = "uart";
+ *   isa {
+ *       device_type = "eisa";
+ *       #address-cells = <2>;
+ *       #size-cells = <1>;
+ *       ranges = <0x0 0x0 0x0 0x0 0xffffffff
+ *                 0x1 0x0 0x0 0x0     0x1000>;
+ *
+ *       uart8250 {
+ *           compatible = "ns8250", "uart,8250";
+ *           reg = <0x1 0x3f8 0x8>;
+ *           interrupt-parent = <&IOAPIC>;
+ *           interrupts = <4>;
+ *           l4vmm,vcon_cap = "uart";
+ *       };
  *   };
  * \endcode
  *
- * This emulates COM0 (irq = 4, ioports 0x3f8-0x400).
+ * This emulates COM1 (irq = 4, ioports 0x3f8-0x3ff). Further ports get
+ * their own ioport reg entry, e.g. COM2 is "reg = <0x1 0x2f8 0x8>" with
+ * "interrupts = <3>".
+ *
+ * For compatibility, a node without an ioport reg entry (e.g. outside the
+ * isa node with "reg = <0x0 0x0 0x0 0x0>") emulates COM1.
  *
  * On non-x86, e.g., on Arm, use the following in the device tree:
  *
@@ -544,10 +557,25 @@ struct F : Vdev::Factory
 
     if (Vmm::Guest::Has_io_space) // Differentiate node types (MMIO or port-IO) here
       {
-        auto region = Vmm::Io_region(0x3f8, 0x3ff, Vmm::Region_type::Virtual);
+        // The ioport range comes from the reg entry below the isa node. Nodes
+        // without an ioport reg entry are COM1, as before.
+        int res = node.get_reg_io(0, nullptr, nullptr);
+        bool com1 = res == -node.ERR_REG_INVALID || res == -FDT_ERR_NOTFOUND;
+        if (res < 0 && !com1)
+          {
+            warn.printf("%s: cannot read 'reg': %s\n", node.get_name(),
+                        node.strerror(res));
+            L4Re::chksys(-L4_EINVAL, "Uart 8250: invalid reg property");
+          }
+
         auto c = Vdev::make_device<Uart_8250_io>(cap, it.ic(), it.irq());
         c->register_obj<Uart_8250_io>(devs->vmm()->registry());
-        devs->vmm()->add_io_device(region, c);
+        if (com1)
+          devs->vmm()->add_io_device(Vmm::Io_region(0x3f8, 0x3ff,
+                                                    Vmm::Region_type::Virtual),
+                                     c);
+        else
+          devs->vmm()->register_io_device(c, Vmm::Region_type::Virtual, node);
         return c;
       }
     else
