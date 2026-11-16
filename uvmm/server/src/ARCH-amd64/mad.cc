@@ -29,7 +29,7 @@ static const char *reg_names_x86_8l[] = {
 static const char *reg_names_x86_8h[] = {
     "ah", "ch", "dh", "bh" };
 
-#ifdef ARCH_amd64
+#ifdef __x86_64__
 enum Reg_names_amd64 { Reg_rax, Reg_rcx, Reg_rdx, Reg_rbx, Reg_rsp, Reg_rbp,
                        Reg_rsi, Reg_rdi, Reg_r8, Reg_r9, Reg_r10, Reg_r11, Reg_r12,
                        Reg_r13, Reg_r14, Reg_r15,
@@ -40,7 +40,7 @@ static const char *reg_names_x86_64[]
      = { "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi",
          "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15" };
 
-#elif defined(ARCH_x86)
+#elif defined(__i386__)
 
 enum Reg_names_x86 { Reg_eax, Reg_ecx, Reg_edx, Reg_ebx, Reg_esp, Reg_ebp,
                      Reg_esi, Reg_edi };
@@ -202,7 +202,7 @@ sign_extend(l4_umword_t v, Width from_width)
 Decoder::Decoder(l4_exc_regs_t const *regs, l4_addr_t ip,
                  unsigned char const *inst_buf, unsigned inst_buf_len)
 : _regs(regs), _ip(ip), _inst_buf(inst_buf), _inst_buf_len(inst_buf_len),
-#ifdef ARCH_amd64
+#ifdef __x86_64__
   // TODO: Introduce parameter to Decoder or decode(), that signifies whether
   // CPU is in 64-bit mode or in compatibility/protected mode.
   _long_mode_64(true)
@@ -217,7 +217,7 @@ Decoder::regval_arch(unsigned regnr) const
 {
   switch (regnr)
     {
-#ifdef ARCH_x86
+#ifdef __i386__
     case Reg_eax: return _regs->eax;
     case Reg_ebx: return _regs->ebx;
     case Reg_ecx: return _regs->ecx;
@@ -257,7 +257,7 @@ Decoder::regval(unsigned regnr, unsigned shift, Width aw) const
 char const *
 Decoder::regname(unsigned regnr, unsigned shift, Width aw) const
 {
-#if defined(ARCH_x86) || defined(ARCH_amd64)
+#if defined(__i386__) || defined(__x86_64__)
   switch (aw)
     {
     case Width::Wd8:
@@ -267,7 +267,7 @@ Decoder::regname(unsigned regnr, unsigned shift, Width aw) const
     case Width::Wd32:
       return reg_names_x86_32[regnr];
     case Width::Wd64:
-#if defined(ARCH_x86)
+#if defined(__i386__)
       return 0;
 #else
       return reg_names_x86_64[regnr];

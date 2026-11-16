@@ -57,9 +57,9 @@ struct Op
   }
 };
 
-#if defined(ARCH_amd64)
+#if defined(__x86_64__)
 enum { Num_registers = 16, };
-#elif defined(ARCH_x86)
+#elif defined(__i386__)
 enum { Num_registers = 8, };
 #endif
 

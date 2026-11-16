@@ -433,7 +433,7 @@ public:
       case 0xc0000082: return L4_VM_VMX_VMCS_MSR_LSTAR;
       case 0xc0000083: return L4_VM_VMX_VMCS_MSR_CSTAR;
       case 0xc0000084: return L4_VM_VMX_VMCS_MSR_SYSCALL_MASK;
-#ifdef ARCH_amd64
+#ifdef __x86_64__
       case 0xc0000100: return VMCS_GUEST_FS_BASE;
       case 0xc0000101: return VMCS_GUEST_GS_BASE;
       case 0xc0000102: return L4_VM_VMX_VMCS_MSR_KERNEL_GS_BASE;
