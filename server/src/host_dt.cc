@@ -5,7 +5,9 @@
  * License: see LICENSE.spdx (in this directory or the directories above)
  */
 
+#include <cctype>
 #include <cerrno>
+#include <vector>
 
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -74,6 +76,25 @@ namespace {
     void *_addr = MAP_FAILED;
   };
 
+  /* Parse two digit hex numbers, optionally separated by ':'. */
+  bool parse_bytes(std::string const &s, std::vector<unsigned char> *out)
+  {
+    for (std::size_t i = 0; i < s.size(); i += 2)
+      {
+        if (i > 0 && s[i] == ':')
+          ++i;
+
+        if (i + 2 > s.size()
+            || !isxdigit(static_cast<unsigned char>(s[i]))
+            || !isxdigit(static_cast<unsigned char>(s[i + 1])))
+          return false;
+
+        out->push_back(strtoul(s.substr(i, 2).c_str(), nullptr, 16));
+      }
+
+    return !out->empty();
+  }
+
 }
 
 void
@@ -128,8 +149,10 @@ Vdev::Host_dt::add_source(char const *fname)
  * Add/modify the given property before the device tree is parsed. The
  * syntax of the parameter is dt-path/dt-property=type:val where
  * dt-path are the node components delimited by / and type is either
- * str, bool, u32 or u64. The default type is str and if the "=..."
- * part is missing, it defaults to bool.
+ * str, bool, u32, u64 or bytes. The default type is str and if the "=..."
+ * part is missing, it defaults to bool. A bytes value is a sequence of
+ * two digit hex numbers, optionally separated by ':' (e.g.
+ * "bytes:00:04:9f:01:02:03").
  *
  * \param[in] opt  Device tree modification parameter (see above).
  */
@@ -141,7 +164,8 @@ Vdev::Host_dt::modify(std::string const &opt)
     String,
     Bool,
     UInt32,
-    UInt64
+    UInt64,
+    Bytes
   };
 
   if (!valid() || opt.empty())
@@ -191,6 +215,8 @@ Vdev::Host_dt::modify(std::string const &opt)
             vt = UInt32;
           else if (type == "u64")
             vt = UInt64;
+          else if (type == "bytes")
+            vt = Bytes;
           else
             L4Re::throw_error_fmt(-L4_EINVAL, "Unsupported type in option: %s",
                                   opt.c_str());
@@ -219,6 +245,15 @@ Vdev::Host_dt::modify(std::string const &opt)
             L4Re::throw_error_fmt(-errno, "Can't convert value in option: %s",
                                   opt.c_str());
         node.setprop_u64(name.c_str(), i);
+        break;
+      }
+    case Bytes:
+      {
+        std::vector<unsigned char> data;
+        if (!parse_bytes(val, &data))
+          L4Re::throw_error_fmt(-L4_EINVAL, "Can't convert value in option: %s",
+                                opt.c_str());
+        node.setprop_data(name.c_str(), data.data(), data.size());
         break;
       }
     }
