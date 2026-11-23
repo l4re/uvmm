@@ -115,28 +115,54 @@ setup_ramdisk(char const *ram_disk, Vdev::Host_dt const &dt,
     }
 }
 
+/**
+ * Fill \a buf with \a len random bytes. The service may answer with fewer
+ * bytes than asked, so it is asked until all are there.
+ */
 static void
-setup_kaslr_seed(Vdev::Host_dt const &dt)
+get_random(L4::Cap<L4Re::Random> rng, char *buf, unsigned long len,
+           char const *what)
 {
-  auto c = L4Re::Env::env()->get_cap<L4Re::Random>("rng");
-  if (!c)
+  unsigned long done = 0;
+  for (unsigned attempt = 0; done < len; ++attempt)
+    {
+      if (attempt == 64)
+        L4Re::throw_error(-L4_EAGAIN, what);
+
+      L4::Ipc::Array<char, unsigned long> msg(len - done, buf + done);
+      long ret = rng->get_random(len - done, &msg);
+      if (ret < 0)
+        L4Re::throw_error(ret, what);
+
+      done += ret;
+    }
+}
+
+/**
+ * Set kaslr-seed and rng-seed of the guest from the random number service
+ * "rng", if there is one.
+ */
+static void
+setup_random_seeds(Vdev::Host_dt const &dt)
+{
+  auto rng = L4Re::Env::env()->get_cap<L4Re::Random>("rng");
+  if (!rng)
     return;
 
   union
   {
     l4_uint64_t r;
     char c[sizeof(l4_uint64_t)];
-  } random;
+  } kaslr;
+  get_random(rng, kaslr.c, sizeof(kaslr),
+             "Getting random seed for KASLR initialisation.");
 
-  L4::Ipc::Array<char, unsigned long> msg(sizeof(random), random.c);
-  int ret = c->get_random(sizeof(random), &msg);
-  if (ret < static_cast<int>(sizeof(random)))
-    L4Re::throw_error(ret < 0 ? ret : -L4_EAGAIN,
-                      "Getting random seed for KASLR initialisation.");
-
+  char seed[64];
+  get_random(rng, seed, sizeof(seed), "Getting the rng-seed of the guest.");
 
   auto node = dt.get().path_offset("/chosen");
-  node.setprop_u64("kaslr-seed", random.r);
+  node.setprop_u64("kaslr-seed", kaslr.r);
+  node.setprop_data("rng-seed", seed, sizeof(seed));
 }
 
 static char const *const options = "+k:d:r:c:b:vqD:f:im:";
@@ -281,7 +307,7 @@ int main(int argc, char *argv[])
   if (dt.valid())
     {
       vm_instance.scan_device_tree(dt.get());
-      setup_kaslr_seed(dt);
+      setup_random_seeds(dt);
     }
 
   verify_cpu0_setup();
