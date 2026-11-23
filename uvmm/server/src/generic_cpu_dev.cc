@@ -52,7 +52,7 @@ Generic_cpu_dev::powerup_cpu()
       if (L4_UNLIKELY(err))
         L4Re::chksys(-L4_ENOMEM, "Initializing pthread attributes.");
 
-      pattr.create_flags |= PTHREAD_L4_ATTR_NO_START;
+      pthread_attr_setcreatesuspend_np(&pattr);
       err = pthread_create(&_thread, &pattr, [](void *cpu) {
           reinterpret_cast<Generic_cpu_dev *>(cpu)->startup();
           return static_cast<void *>(nullptr);
