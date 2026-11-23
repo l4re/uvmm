@@ -379,7 +379,7 @@ void
 Guest::run(cxx::Ref_ptr<Cpu_dev_array> cpus)
 {
   if (!_timer)
-    warn().printf("WARNING: No timer found. Your guest will likely not work properly!\n");
+    L4Re::throw_error(-L4_EINVAL, "No timer found in the device tree");
 
   register_vm_handler(Hvc, Vdev::make_device<Vm_print_device>(cpus->size()));
 
@@ -396,8 +396,7 @@ Guest::run(cxx::Ref_ptr<Cpu_dev_array> cpus)
                     cpu.get());
 
       _gic->setup_cpu(vcpu, cpu->affinity());
-      if (_timer)
-        _timer->add_cpu(vcpu);
+      _timer->add_cpu(vcpu);
 
       unsigned vcpu_id = vcpu.get_vcpu_id();
       _clocks[vcpu_id].start_clock_source_thread(vcpu_id,
@@ -507,8 +506,7 @@ Vmm::Guest::wait_for_timer_or_irq(Vcpu_ptr vcpu)
   l4_timeout_t to = L4_IPC_NEVER;
 
   auto *utcb = l4_utcb();
-  if (_timer
-      && (l4_vcpu_e_read_32(*vcpu, L4_VCPU_E_CNTVCTL) & 3) == 1) // timer enabled and not masked
+  if ((l4_vcpu_e_read_32(*vcpu, L4_VCPU_E_CNTVCTL) & 3) == 1) // timer enabled and not masked
     {
       // calculate the timeout based on the VTIMER values !
       auto cnt = vcpu.cntvct();
@@ -550,8 +548,7 @@ Vmm::Guest::handle_ppi(Vcpu_ptr vcpu)
       _gic->handle_maintenance_irq(vmm_current_cpu_id);
       break;
     case 1: // VTMR IRQ
-      if (_timer)
-        _timer->inject();
+      _timer->inject();
       break;
     default:
       Err().printf("unknown virtual PPI: %d\n",
