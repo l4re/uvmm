@@ -49,7 +49,7 @@ void Address_space_manager::del_ram(Guest_addr dest, l4_size_t size)
   // Must be page aligned
   assert(l4_trunc_page(dst_start) == dst_start);
 
-  warn().printf("Remove RAM: [0x%lx, 0x%lx]\n", dst_start, dst_end);
+  info().printf("Remove RAM: [0x%lx, 0x%lx]\n", dst_start, dst_end);
 
   if (_dma_space)
     _dma_space->unmap(dst_start, size);
